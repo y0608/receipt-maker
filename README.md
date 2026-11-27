@@ -5,6 +5,7 @@ Generates fictional thermal receipts (Bulgarian or English) and fakes a phone ph
 Live: https://yivanov.com/receipt-maker/
 
 - Receipt: language, payment, number of items, ink fade
+- Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
 - Photo: surface, tilt, skew, lighting, blur, camera shake, noise, resolution, JPEG quality
 - Presets: clean scan, good photo, bad photo
 

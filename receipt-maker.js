@@ -124,15 +124,21 @@ function sample(xs, n) {
 const center = (t) => ' '.repeat(Math.max(0, Math.floor((COLS - t.length) / 2))) + t;
 const lr = (l, r) => l + ' '.repeat(Math.max(1, COLS - l.length - r.length)) + r;
 const rule = '-'.repeat(COLS);
-function receipt(lang, count, payment) {
-  const store = pick(STORES[lang]);
-  const lines = sample(ITEMS[lang], Math.min(count, ITEMS[lang].length)).map(([name, unit]) => ({
-    name,
-    unit,
-    qty: Math.random() < 0.25 ? 2 + int(3) : 1,
-  }));
-  const date = new Date(2026, 10, 1 + int(27), 8 + int(12), int(60));
-  const eik = randomEik();
+// Everything random about a receipt except its items, so items can be edited without reshuffling the rest.
+function randomMeta(lang) {
+  return {
+    lang,
+    store: pick(STORES[lang]),
+    date: new Date(2026, 10, 1 + int(27), 8 + int(12), int(60)),
+    eik: randomEik(),
+    number: String(int(99999)).padStart(7, '0'),
+    device: `DT${100000 + int(899999)}  02${100000 + int(899999)}`,
+  };
+}
+const randomLine = ([name, unit]) => ({ name, unit, qty: Math.random() < 0.25 ? 2 + int(3) : 1 });
+const randomLines = (lang, count) => sample(ITEMS[lang], Math.min(count, ITEMS[lang].length)).map(randomLine);
+function receipt(meta, lines, payment) {
+  const { lang, store, date, eik } = meta;
   const lineTotal = (l) => round2(l.qty * l.unit);
   const total = round2(lines.reduce((a, l) => a + lineTotal(l), 0));
   const vat = round2(total / 6); // 20% VAT included in the gross price
@@ -150,7 +156,7 @@ function receipt(lang, count, payment) {
     );
     for (const l of lines) {
       text.push(l.name);
-      if (l.qty > 1) text.push(`  ${l.qty.toFixed(3)} x ${money(l.unit)}`);
+      if (l.qty !== 1) text.push(`  ${l.qty.toFixed(3)} x ${money(l.unit)}`);
       text.push(lr('', `${money(lineTotal(l))} Б`));
     }
     text.push(
@@ -163,17 +169,16 @@ function receipt(lang, count, payment) {
     else text.push(lr('КАРТА', `${money(total)} EUR`));
     text.push(rule, center(`${lines.length} АРТИКУЛА`));
     text.push(
-      lr(
-        `№${String(int(99999)).padStart(7, '0')}`,
-        `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${time}`,
-      ),
+      lr(`№${meta.number}`, `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${time}`),
     );
-    text.push(center('ФИСКАЛЕН БОН'), center(`DT${100000 + int(899999)}  02${100000 + int(899999)}`));
+    text.push(center('ФИСКАЛЕН БОН'), center(meta.device));
   } else {
     text.push(center(store.name), center(store.address), center(`VAT NO: GB${eik}`), '');
     for (const l of lines) {
-      if (l.qty > 1) text.push(l.name, lr(`  ${l.qty} @ ${money(l.unit)}`, money(lineTotal(l))));
-      else text.push(lr(l.name, money(lineTotal(l))));
+      const price = money(lineTotal(l));
+      if (l.qty !== 1) text.push(l.name, lr(`  ${l.qty} @ ${money(l.unit)}`, price));
+      else if (l.name.length + price.length + 1 > COLS) text.push(l.name, lr('', price));
+      else text.push(lr(l.name, price));
     }
     text.push(rule, lr('TOTAL', `EUR ${money(total)}`), lr(payment === 'cash' ? 'CASH' : 'CARD', `EUR ${money(paid)}`));
     if (payment === 'cash') text.push(lr('CHANGE', `EUR ${money(paid - total)}`));
@@ -350,16 +355,76 @@ function showValues() {
   const plain = s.surface === 'none';
   $('#tilt').disabled = $('#skew').disabled = plain;
 }
-function newReceipt() {
-  const lang = $('#lang').value;
-  const items = $('#items');
-  items.max = String(ITEMS[lang].length);
-  const res = receipt(lang, items.valueAsNumber, $('#pay').value);
+let meta = null;
+let lines = [];
+// Rebuild the receipt from the current meta + lines (no reshuffle) and redraw.
+function rebuild() {
+  const res = receipt(meta, lines, $('#pay').value);
   text = res.text;
   $('#truth').textContent = JSON.stringify(res.truth, null, 2);
   showValues();
   drawPaper(settings().fade);
   schedule();
+}
+function itemRow(l) {
+  const row = document.createElement('div');
+  row.className = 'item';
+  const field = (type, value, label, apply) => {
+    const i = document.createElement('input');
+    i.type = type;
+    i.value = String(value);
+    i.ariaLabel = label;
+    if (type === 'number') {
+      i.min = '0';
+      i.step = label === 'Quantity' ? 'any' : '0.01';
+    }
+    i.oninput = () => {
+      apply(i);
+      rebuild();
+    };
+    return i;
+  };
+  const del = document.createElement('button');
+  del.textContent = '×';
+  del.title = 'Remove item';
+  del.onclick = () => {
+    lines.splice(lines.indexOf(l), 1);
+    renderItems();
+    rebuild();
+  };
+  row.append(
+    field('text', l.name, 'Name', (i) => (l.name = i.value)),
+    field('number', l.qty, 'Quantity', (i) => (l.qty = Number.isFinite(i.valueAsNumber) ? i.valueAsNumber : 0)),
+    field(
+      'number',
+      money(l.unit),
+      'Unit price',
+      (i) => (l.unit = Number.isFinite(i.valueAsNumber) ? i.valueAsNumber : 0),
+    ),
+    del,
+  );
+  return row;
+}
+function renderItems() {
+  $('#item-list').replaceChildren(...lines.map(itemRow));
+  $('#items').value = String(lines.length);
+}
+function newReceipt() {
+  const lang = $('#lang').value;
+  const items = $('#items');
+  items.max = String(ITEMS[lang].length);
+  meta = randomMeta(lang);
+  lines = randomLines(lang, items.valueAsNumber);
+  renderItems();
+  rebuild();
+}
+function addItem() {
+  const used = new Set(lines.map((l) => l.name));
+  const free = ITEMS[meta.lang].filter(([name]) => !used.has(name));
+  lines.push(free.length ? randomLine(pick(free)) : { name: meta.lang === 'bg' ? 'АРТИКУЛ' : 'ITEM', unit: 1, qty: 1 });
+  renderItems();
+  rebuild();
+  $('#item-list').lastElementChild.querySelector('input').focus();
 }
 function applyPreset(name) {
   for (const [k, v] of Object.entries(PHOTO_PRESETS[name])) $(`#${k}`).value = String(v);
@@ -369,7 +434,9 @@ function applyPreset(name) {
   schedule();
 }
 $('#surface').append(...SURFACES.map((x, i) => new Option(x.name, String(i))));
-for (const id of ['lang', 'items', 'pay']) $(`#${id}`).oninput = newReceipt;
+for (const id of ['lang', 'items']) $(`#${id}`).oninput = newReceipt;
+$('#pay').oninput = rebuild;
+$('#add-item').onclick = addItem;
 for (const id of ['blur', 'motion', 'noise', 'light', 'tilt', 'skew', 'res', 'quality', 'surface']) {
   $(`#${id}`).oninput = () => {
     showValues();
