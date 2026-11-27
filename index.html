@@ -169,6 +169,16 @@
         font-size: 0.75rem;
         margin-bottom: 0.2rem;
       }
+      .legal {
+        border-top: 1px solid var(--line);
+        padding-top: 0.9rem;
+        color: var(--muted);
+        font-size: 0.72rem;
+        line-height: 1.4;
+      }
+      .legal p {
+        margin: 0 0 0.5rem;
+      }
       details summary {
         cursor: pointer;
         color: var(--muted);
@@ -330,6 +340,24 @@
           <pre id="truth"></pre>
         </details>
       </section>
+
+      <footer class="legal">
+        <p>
+          <strong>For software testing only.</strong> Everything this tool produces is fictional: the shops, addresses,
+          tax and registration numbers, fiscal device numbers, items and amounts are made up, and any resemblance to a
+          real business or person is coincidental. The images are not receipts, invoices or fiscal documents, record no
+          real transaction and have no legal, tax or accounting value.
+        </p>
+        <p>
+          Do not use them to claim expenses, refunds, reimbursements, warranties or tax deductions, to mislead anyone,
+          or for any other fraudulent or unlawful purpose. You alone are responsible for how you use what you generate.
+        </p>
+        <p>
+          Provided "as is", without warranty of any kind, under the Apache License 2.0. The author is not liable for any
+          claim, damage or loss arising from its use or misuse. Everything runs in your browser; nothing you enter is
+          sent or stored anywhere.
+        </p>
+      </footer>
     </aside>
     <main>
       <img id="preview" alt="Generated receipt" />
