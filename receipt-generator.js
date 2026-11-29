@@ -87,7 +87,8 @@ const SLIDERS = [
   'light',
   'tilt',
   'skew',
-  'crease',
+  'folds',
+  'crumple',
   'curl',
   'crop',
   'glare',
@@ -99,7 +100,7 @@ const SLIDERS = [
 // Sliders that only make sense for a photo, not a flatbed scan.
 const PHOTO_ONLY = ['tilt', 'skew', 'curl', 'crop', 'glare', 'shadow'];
 // Sliders shown as a percentage.
-const PERCENT = ['res', 'quality', 'light', 'noise', 'fade', 'crease', 'curl', 'crop', 'glare', 'shadow'];
+const PERCENT = ['res', 'quality', 'light', 'noise', 'fade', 'crumple', 'curl', 'crop', 'glare', 'shadow'];
 const PHOTO_PRESETS = {
   scan: {
     surface: 'none',
@@ -109,7 +110,8 @@ const PHOTO_PRESETS = {
     light: 0,
     tilt: 0,
     skew: 0,
-    crease: 0,
+    folds: 0,
+    crumple: 0,
     curl: 0,
     crop: 0,
     glare: 0,
@@ -126,7 +128,8 @@ const PHOTO_PRESETS = {
     light: 35,
     tilt: 3,
     skew: 0,
-    crease: 15,
+    folds: 1,
+    crumple: 15,
     curl: 10,
     crop: 0,
     glare: 15,
@@ -143,7 +146,8 @@ const PHOTO_PRESETS = {
     light: 80,
     tilt: -9,
     skew: 0.08,
-    crease: 50,
+    folds: 3,
+    crumple: 50,
     curl: 40,
     crop: 30,
     glare: 45,
@@ -290,14 +294,14 @@ const noiseTile = (() => {
   ctx.putImageData(img, 0, 0);
   return c;
 })();
-// Fold lines and crumple facets, drawn over the printed paper. k in 0..1.
-function crease(ctx, w, h, k, seed) {
-  if (k <= 0) return;
+// Crumple facets (k in 0..1) and `folds` fold lines, drawn over the printed paper.
+function crease(ctx, w, h, folds, k, seed) {
   ctx.save();
   let r = mulberry32(seed ^ 0x1b873593);
-  // Crumple: overlapping faint light and dark facets.
-  for (let i = 0; i < 80 * k; i++) {
-    ctx.fillStyle = r() < 0.5 ? `rgba(0,0,0,${0.02 + r() * 0.05 * k})` : `rgba(255,255,255,${0.04 + r() * 0.08 * k})`;
+  // Crumple: overlapping faint light and dark facets; more and stronger as k grows.
+  for (let i = 0; i < 160 * k; i++) {
+    ctx.fillStyle =
+      r() < 0.5 ? `rgba(0,0,0,${(0.02 + r() * 0.06) * k})` : `rgba(255,255,255,${(0.04 + r() * 0.1) * k})`;
     const x = r() * w,
       y = r() * h,
       size = 30 + r() * 120;
@@ -308,17 +312,19 @@ function crease(ctx, w, h, k, seed) {
   }
   r = mulberry32(seed ^ 0xcc9e2d51);
   // Folds: mostly across the receipt, a shadow on one side of the ridge and a highlight on the other.
-  for (let i = 0; i < Math.round(1 + k * 4); i++) {
+  // Adding a fold keeps the earlier ones where they were.
+  for (let i = 0; i < folds; i++) {
     const across = r() < 0.8;
     ctx.save();
     ctx.translate(across ? w / 2 : w * (0.3 + r() * 0.4), across ? h * (0.1 + r() * 0.8) : h / 2);
     ctx.rotate((across ? 0 : Math.PI / 2) + (r() - 0.5) * 0.35);
     const len = Math.max(w, h) * 2,
-      band = 4 + r() * 10;
+      band = 4 + r() * 10,
+      depth = 0.6 + r() * 0.4;
     const g = ctx.createLinearGradient(0, -band, 0, band);
     g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(0.48, `rgba(0,0,0,${0.3 * k})`);
-    g.addColorStop(0.52, `rgba(255,255,255,${0.5 * k})`);
+    g.addColorStop(0.48, `rgba(0,0,0,${0.3 * depth})`);
+    g.addColorStop(0.52, `rgba(255,255,255,${0.5 * depth})`);
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = g;
     ctx.fillRect(-len / 2, -band, len, band * 2);
@@ -379,15 +385,15 @@ function renderPhoto(s, seed, paper, scene, out) {
   const stream = (salt) => mulberry32(seed ^ salt);
   const scale = (s.res / 100) * PAPER_S;
   const surface = s.surface === 'none' ? null : s.surface === 'random' ? pick(SURFACES, r) : SURFACES[+s.surface];
-  // Damage the paper: creases on a copy, then curl (photos only).
-  if (s.crease > 0) {
+  // Damage the paper: folds and crumpling on a copy, then curl (photos only).
+  if (s.folds > 0 || s.crumple > 0) {
     const c = document.createElement('canvas');
     c.width = paper.width;
     c.height = paper.height;
     const cx = c.getContext('2d');
     cx.drawImage(paper, 0, 0);
     cx.scale(PAPER_S, PAPER_S);
-    crease(cx, PAPER_W, paper.height / PAPER_S, s.crease / 100, seed);
+    crease(cx, PAPER_W, paper.height / PAPER_S, s.folds, s.crumple / 100, seed);
     paper = c;
   }
   const flatH = paper.height / PAPER_S;
@@ -729,6 +735,7 @@ function conditionSettings(c, tiltSign = 1) {
   s.tilt = tiltSign * lerp(Math.abs(a.tilt), Math.abs(b.tilt));
   s.res = Math.round(s.res / 5) * 5;
   s.quality = Math.round(s.quality);
+  s.folds = Math.round(s.folds);
   return s;
 }
 function applyCondition(c) {
