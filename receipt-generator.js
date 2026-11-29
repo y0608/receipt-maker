@@ -79,9 +79,39 @@ const SURFACES = [
   { name: 'Green mat', color: '#3d5a40' },
   { name: 'White table', color: '#e4e2dc' },
 ];
-const SLIDERS = ['items', 'blur', 'motion', 'noise', 'light', 'tilt', 'skew', 'fade', 'res', 'quality'];
+const SLIDERS = [
+  'items',
+  'blur',
+  'motion',
+  'noise',
+  'light',
+  'tilt',
+  'skew',
+  'crease',
+  'curl',
+  'crop',
+  'fade',
+  'res',
+  'quality',
+];
+// Sliders that only make sense for a photo, not a flatbed scan.
+const PHOTO_ONLY = ['tilt', 'skew', 'curl', 'crop'];
 const PHOTO_PRESETS = {
-  scan: { surface: 'none', blur: 0, motion: 0, noise: 0, light: 0, tilt: 0, skew: 0, fade: 0, res: 100, quality: 92 },
+  scan: {
+    surface: 'none',
+    blur: 0,
+    motion: 0,
+    noise: 0,
+    light: 0,
+    tilt: 0,
+    skew: 0,
+    crease: 0,
+    curl: 0,
+    crop: 0,
+    fade: 0,
+    res: 100,
+    quality: 92,
+  },
   good: {
     surface: 'random',
     blur: 0.3,
@@ -90,6 +120,9 @@ const PHOTO_PRESETS = {
     light: 35,
     tilt: 3,
     skew: 0,
+    crease: 15,
+    curl: 10,
+    crop: 0,
     fade: 10,
     res: 100,
     quality: 85,
@@ -102,6 +135,9 @@ const PHOTO_PRESETS = {
     light: 80,
     tilt: -9,
     skew: 0.08,
+    crease: 50,
+    curl: 40,
+    crop: 30,
     fade: 45,
     res: 50,
     quality: 30,
@@ -244,16 +280,121 @@ const noiseTile = (() => {
   ctx.putImageData(img, 0, 0);
   return c;
 })();
+// Fold lines and crumple facets, drawn over the printed paper. k in 0..1.
+function crease(ctx, w, h, k, seed) {
+  if (k <= 0) return;
+  ctx.save();
+  let r = mulberry32(seed ^ 0x1b873593);
+  // Crumple: overlapping faint light and dark facets.
+  for (let i = 0; i < 80 * k; i++) {
+    ctx.fillStyle = r() < 0.5 ? `rgba(0,0,0,${0.02 + r() * 0.05 * k})` : `rgba(255,255,255,${0.04 + r() * 0.08 * k})`;
+    const x = r() * w,
+      y = r() * h,
+      size = 30 + r() * 120;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 3; j++) ctx.lineTo(x + (r() - 0.5) * size, y + (r() - 0.5) * size);
+    ctx.fill();
+  }
+  r = mulberry32(seed ^ 0xcc9e2d51);
+  // Folds: mostly across the receipt, a shadow on one side of the ridge and a highlight on the other.
+  for (let i = 0; i < Math.round(1 + k * 4); i++) {
+    const across = r() < 0.8;
+    ctx.save();
+    ctx.translate(across ? w / 2 : w * (0.3 + r() * 0.4), across ? h * (0.1 + r() * 0.8) : h / 2);
+    ctx.rotate((across ? 0 : Math.PI / 2) + (r() - 0.5) * 0.35);
+    const len = Math.max(w, h) * 2,
+      band = 4 + r() * 10;
+    const g = ctx.createLinearGradient(0, -band, 0, band);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(0.48, `rgba(0,0,0,${0.3 * k})`);
+    g.addColorStop(0.52, `rgba(255,255,255,${0.5 * k})`);
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-len / 2, -band, len, band * 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+// One end of the receipt curling away from the camera, around a cylinder. k in 0..1.
+// Returns where a paper y lands, how much that row narrows (perspective) and how much it darkens.
+function curlModel(ph, k, atTop) {
+  const flat = (y) => ({ y, p: 1, shade: 0 });
+  if (k <= 0) return { height: ph, at: flat };
+  const L = Math.min(ph * 0.45, 140 + 160 * k);
+  const maxA = k * 1.35; // up to ~77°
+  const R = L / maxA,
+    D = 1600; // camera distance, in paper units
+  const bent = R * Math.sin(maxA);
+  const curve = (s) => {
+    const a = s / R;
+    return { d: R * Math.sin(a), p: D / (D + R * (1 - Math.cos(a))), shade: 0.45 * Math.sin(a) };
+  };
+  const height = ph - L + bent;
+  const at = atTop
+    ? (y) => (y >= L ? { y: y - L + bent, p: 1, shade: 0 } : { ...curve(L - y), y: bent - curve(L - y).d })
+    : (y) => (y <= ph - L ? flat(y) : { ...curve(y - (ph - L)), y: ph - L + curve(y - (ph - L)).d });
+  return { height, at, L, atTop };
+}
+function curlPaper(src, pw, ph, model) {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = Math.ceil(model.height * PAPER_S);
+  const ctx = c.getContext('2d');
+  ctx.scale(PAPER_S, PAPER_S);
+  const step = 1;
+  for (let y = 0; y < ph; y += step) {
+    const a = model.at(y),
+      b = model.at(Math.min(ph, y + step));
+    const w = pw * a.p;
+    const dy = Math.min(a.y, b.y),
+      dh = Math.abs(b.y - a.y) + 0.6; // slight overlap hides seams
+    ctx.drawImage(src, 0, y * PAPER_S, src.width, step * PAPER_S, (pw - w) / 2, dy, w, dh);
+  }
+  // Darken the bend as it turns away from the light, in one pass so strip overlaps don't band.
+  const g = ctx.createLinearGradient(0, 0, 0, model.height);
+  for (let i = 0; i <= 32; i++) {
+    const a = model.at((ph * i) / 32);
+    g.addColorStop(Math.min(1, Math.max(0, a.y / model.height)), `rgba(0,0,0,${a.shade})`);
+  }
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, pw, model.height);
+  return c;
+}
 // Composes the photo of `paper` into `out` (via `scene`) for settings `s`; the same seed gives the same scene.
 function renderPhoto(s, seed, paper, scene, out) {
   const r = mulberry32(seed);
+  // Each later effect gets its own stream, so moving its slider doesn't reshuffle the rest of the scene.
+  const stream = (salt) => mulberry32(seed ^ salt);
   const scale = (s.res / 100) * PAPER_S;
-  const pw = PAPER_W,
-    ph = paper.height / PAPER_S;
   const surface = s.surface === 'none' ? null : s.surface === 'random' ? pick(SURFACES, r) : SURFACES[+s.surface];
+  // Damage the paper: creases on a copy, then curl (photos only).
+  if (s.crease > 0) {
+    const c = document.createElement('canvas');
+    c.width = paper.width;
+    c.height = paper.height;
+    const cx = c.getContext('2d');
+    cx.drawImage(paper, 0, 0);
+    cx.scale(PAPER_S, PAPER_S);
+    crease(cx, PAPER_W, paper.height / PAPER_S, s.crease / 100, seed);
+    paper = c;
+  }
+  const curl = curlModel(paper.height / PAPER_S, surface ? s.curl / 100 : 0, stream(0x9e3779b9)() < 0.5);
+  if (curl.L) paper = curlPaper(paper, PAPER_W, paper.height / PAPER_S, curl);
+  const pw = PAPER_W,
+    ph = curl.height;
   const bg = surface ? 60 + r() * 120 : 0;
-  const W = pw + bg * 2,
-    H = ph + bg * 2;
+  // Margins around the receipt. Cut off: one corner's two margins go negative, so the frame clips that corner.
+  const margin = { left: bg, right: bg, top: bg, bottom: bg };
+  if (surface && s.crop > 0) {
+    const rc = stream(0x85ebca6b);
+    const k = s.crop / 100;
+    margin[rc() < 0.5 ? 'left' : 'right'] = -k * 0.25 * pw;
+    margin[rc() < 0.5 ? 'top' : 'bottom'] = -k * 0.1 * ph;
+  }
+  const W = pw + margin.left + margin.right,
+    H = ph + margin.top + margin.bottom;
   scene.width = out.width = Math.round(W * scale);
   scene.height = out.height = Math.round(H * scale);
   const ctx = scene.getContext('2d');
@@ -272,7 +413,10 @@ function renderPhoto(s, seed, paper, scene, out) {
       }
     }
     ctx.save();
-    ctx.translate(W / 2 + (r() - 0.5) * bg * 0.6, H / 2 + (r() - 0.5) * bg * 0.6);
+    const jx = (r() - 0.5) * bg * 0.6,
+      jy = (r() - 0.5) * bg * 0.6;
+    const cropped = margin.left < 0 || margin.right < 0;
+    ctx.translate(margin.left + pw / 2 + (cropped ? 0 : jx), margin.top + ph / 2 + (cropped ? 0 : jy));
     ctx.rotate((s.tilt * Math.PI) / 180);
     ctx.transform(1, 0, s.skew, 1, 0, 0);
     ctx.translate(-pw / 2, -ph / 2);
@@ -344,17 +488,16 @@ function showValues() {
   const s = settings();
   for (const id of SLIDERS) {
     const v = s[id];
-    $(`#${id}-v`).textContent =
-      id === 'res' || id === 'quality' || id === 'light' || id === 'noise' || id === 'fade'
-        ? `${v}%`
-        : id === 'tilt'
-          ? `${v}°`
-          : id === 'blur' || id === 'motion'
-            ? `${v} px`
-            : String(v);
+    $(`#${id}-v`).textContent = ['res', 'quality', 'light', 'noise', 'fade', 'crease', 'curl', 'crop'].includes(id)
+      ? `${v}%`
+      : id === 'tilt'
+        ? `${v}°`
+        : id === 'blur' || id === 'motion'
+          ? `${v} px`
+          : String(v);
   }
   const plain = s.surface === 'none';
-  $('#tilt').disabled = $('#skew').disabled = plain;
+  for (const id of PHOTO_ONLY) $(`#${id}`).disabled = plain;
 }
 let meta = null;
 let lines = [];
@@ -472,7 +615,7 @@ $('#surface').append(...SURFACES.map((x, i) => new Option(x.name, String(i))));
 for (const id of ['lang', 'items']) $(`#${id}`).oninput = newReceipt;
 $('#pay').oninput = rebuild;
 $('#add-item').onclick = addItem;
-for (const id of ['blur', 'motion', 'noise', 'light', 'tilt', 'skew', 'res', 'quality', 'surface']) {
+for (const id of ['surface', ...SLIDERS.filter((x) => x !== 'items' && x !== 'fade')]) {
   $(`#${id}`).oninput = () => {
     showValues();
     schedule();

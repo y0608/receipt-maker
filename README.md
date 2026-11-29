@@ -6,7 +6,7 @@ Live: https://yivanov.com/receipt-generator/
 
 - Receipt: language, payment, number of items, ink fade
 - Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
-- Photo: surface, tilt, skew, lighting, blur, camera shake, noise, resolution, JPEG quality
+- Photo: surface, tilt, skew, creases, curl, cut-off corner, lighting, blur, camera shake, noise, resolution, JPEG quality
 - Presets: clean scan, good photo, bad photo, plus a Condition slider that blends between them
 - Batch: download N random receipts at random or evenly stepped conditions as a zip, with a ground-truth JSON per image and a `manifest.json` of the photo settings used
 
