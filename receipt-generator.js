@@ -90,12 +90,16 @@ const SLIDERS = [
   'crease',
   'curl',
   'crop',
+  'glare',
+  'shadow',
   'fade',
   'res',
   'quality',
 ];
 // Sliders that only make sense for a photo, not a flatbed scan.
-const PHOTO_ONLY = ['tilt', 'skew', 'curl', 'crop'];
+const PHOTO_ONLY = ['tilt', 'skew', 'curl', 'crop', 'glare', 'shadow'];
+// Sliders shown as a percentage.
+const PERCENT = ['res', 'quality', 'light', 'noise', 'fade', 'crease', 'curl', 'crop', 'glare', 'shadow'];
 const PHOTO_PRESETS = {
   scan: {
     surface: 'none',
@@ -108,6 +112,8 @@ const PHOTO_PRESETS = {
     crease: 0,
     curl: 0,
     crop: 0,
+    glare: 0,
+    shadow: 0,
     fade: 0,
     res: 100,
     quality: 92,
@@ -123,6 +129,8 @@ const PHOTO_PRESETS = {
     crease: 15,
     curl: 10,
     crop: 0,
+    glare: 15,
+    shadow: 0,
     fade: 10,
     res: 100,
     quality: 85,
@@ -138,6 +146,8 @@ const PHOTO_PRESETS = {
     crease: 50,
     curl: 40,
     crop: 30,
+    glare: 45,
+    shadow: 40,
     fade: 45,
     res: 50,
     quality: 30,
@@ -425,7 +435,49 @@ function renderPhoto(s, seed, paper, scene, out) {
     ctx.shadowOffsetX = (r() - 0.5) * 12 * scale;
     ctx.shadowOffsetY = (4 + r() * 8) * scale;
     ctx.drawImage(paper, 0, 0, pw, ph);
+    if (s.glare > 0) {
+      // Glossy thermal paper reflecting a lamp: a washed-out bright patch on the receipt.
+      const rg = stream(0xc2b2ae35);
+      const k = s.glare / 100;
+      ctx.shadowColor = 'transparent';
+      ctx.beginPath();
+      ctx.rect(0, 0, pw, ph);
+      ctx.clip();
+      ctx.translate(pw * (0.15 + rg() * 0.7), ph * (0.1 + rg() * 0.8));
+      ctx.rotate(rg() * Math.PI);
+      const rx = (90 + rg() * 110) * (0.6 + 0.8 * k);
+      ctx.scale(1, 0.35 + rg() * 0.5);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      g.addColorStop(0, `rgba(255,255,252,${Math.min(1, 1.1 * k)})`);
+      g.addColorStop(0.45, `rgba(255,255,250,${0.95 * k})`);
+      g.addColorStop(1, 'rgba(255,255,250,0)');
+      ctx.globalCompositeOperation = 'screen';
+      ctx.fillStyle = g;
+      ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    }
     ctx.restore();
+    if (s.shadow > 0) {
+      // A hand or phone between the lamp and the receipt: a soft dark shape reaching in from one edge.
+      const rs = stream(0x27d4eb2f);
+      const k = s.shadow / 100;
+      const side = Math.floor(rs() * 4);
+      const across = side % 2 ? H : W, // frame size along the edge it enters from
+        deep = side % 2 ? W : H; // and perpendicular to it
+      const reach = (0.25 + rs() * 0.35) * deep;
+      const wide = (0.3 + rs() * 0.3) * across;
+      ctx.save();
+      ctx.filter = `blur(${(14 + rs() * 26) * scale}px)`;
+      ctx.fillStyle = `rgba(0,0,0,${0.6 * k})`;
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate((side * Math.PI) / 2);
+      // "Up" now points at the chosen edge, half the frame away.
+      ctx.translate((rs() - 0.5) * wide, -deep / 2);
+      ctx.rotate((rs() - 0.5) * 0.8);
+      ctx.beginPath();
+      ctx.roundRect(-wide / 2, -60, wide, reach + 60, wide * 0.35);
+      ctx.fill();
+      ctx.restore();
+    }
   } else {
     ctx.drawImage(paper, 0, 0, pw, ph);
   }
@@ -488,7 +540,7 @@ function showValues() {
   const s = settings();
   for (const id of SLIDERS) {
     const v = s[id];
-    $(`#${id}-v`).textContent = ['res', 'quality', 'light', 'noise', 'fade', 'crease', 'curl', 'crop'].includes(id)
+    $(`#${id}-v`).textContent = PERCENT.includes(id)
       ? `${v}%`
       : id === 'tilt'
         ? `${v}°`
