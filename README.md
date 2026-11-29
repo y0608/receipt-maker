@@ -1,8 +1,8 @@
-# Fictional receipt maker
+# Fictional receipt generator
 
 Generates fictional thermal receipts (Bulgarian or English) and fakes a phone photo of them, with the ground truth JSON to compare against your OCR or receipt scanner.
 
-Live: https://yivanov.com/receipt-maker/
+Live: https://yivanov.com/receipt-generator/
 
 - Receipt: language, payment, number of items, ink fade
 - Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
