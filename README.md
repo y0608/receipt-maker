@@ -8,6 +8,7 @@ Live: https://yivanov.com/receipt-generator/
 - Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
 - Photo: surface, tilt, skew, lighting, blur, camera shake, noise, resolution, JPEG quality
 - Presets: clean scan, good photo, bad photo, plus a Condition slider that blends between them
+- Batch: download N random receipts at random or evenly stepped conditions as a zip, with a ground-truth JSON per image and a `manifest.json` of the photo settings used
 
 All shops, addresses and tax numbers are made up.
 

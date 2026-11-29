@@ -5,6 +5,7 @@ const COLS = 32,
   PAPER_W = 384,
   PAPER_S = 2;
 const PAPER_COLOR = '#fbfaf5';
+const FONT = '19px "DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace';
 const $ = (s) => document.querySelector(s);
 const int = (n) => Math.floor(Math.random() * n);
 const pick = (xs, r = Math.random) => xs[Math.floor(r() * xs.length)];
@@ -212,23 +213,23 @@ const out = document.createElement('canvas');
 let text = [];
 let seed = int(2 ** 31);
 let blob = null;
-function drawPaper(fade) {
-  paper.width = PAPER_W * PAPER_S;
-  paper.height = (MARGIN * 2 + text.length * LINE_H) * PAPER_S;
-  const ctx = paper.getContext('2d');
+function drawPaper(fade, canvas = paper, lines = text) {
+  canvas.width = PAPER_W * PAPER_S;
+  canvas.height = (MARGIN * 2 + lines.length * LINE_H) * PAPER_S;
+  const ctx = canvas.getContext('2d');
   ctx.scale(PAPER_S, PAPER_S);
   ctx.fillStyle = PAPER_COLOR;
-  ctx.fillRect(0, 0, PAPER_W, paper.height);
+  ctx.fillRect(0, 0, PAPER_W, canvas.height);
   // Thermal ink fades unevenly: lighter towards the middle of the roll.
   const ink = (f) => `hsl(30 4% ${16 + f * 0.62}%)`;
-  const g = ctx.createLinearGradient(0, 0, 0, paper.height / PAPER_S);
+  const g = ctx.createLinearGradient(0, 0, 0, canvas.height / PAPER_S);
   g.addColorStop(0, ink(fade * 0.7));
   g.addColorStop(0.55, ink(fade));
   g.addColorStop(1, ink(fade * 0.8));
   ctx.fillStyle = g;
-  ctx.font = '19px "DejaVu Sans Mono", Menlo, Consolas, "Courier New", monospace';
+  ctx.font = FONT;
   ctx.textBaseline = 'top';
-  text.forEach((t, i) => ctx.fillText(t, MARGIN / 2, MARGIN + i * LINE_H, PAPER_W - MARGIN));
+  lines.forEach((t, i) => ctx.fillText(t, MARGIN / 2, MARGIN + i * LINE_H, PAPER_W - MARGIN));
 }
 // One tile of grey sensor noise, reused as a pattern.
 const noiseTile = (() => {
@@ -243,8 +244,8 @@ const noiseTile = (() => {
   ctx.putImageData(img, 0, 0);
   return c;
 })();
-function render() {
-  const s = settings();
+// Composes the photo of `paper` into `out` (via `scene`) for settings `s`; the same seed gives the same scene.
+function renderPhoto(s, seed, paper, scene, out) {
   const r = mulberry32(seed);
   const scale = (s.res / 100) * PAPER_S;
   const pw = PAPER_W,
@@ -317,18 +318,18 @@ function render() {
     o.globalCompositeOperation = 'source-over';
   }
   o.globalAlpha = 1;
-  out.toBlob(
-    (b) => {
-      blob = b;
-      const img = $('#preview');
-      URL.revokeObjectURL(img.src);
-      img.src = URL.createObjectURL(blob);
-      img.style.width = `${Math.round(W)}px`; // low resolution shows as upscaled, like a zoomed-in bad photo
-      $('#stats').textContent = `${out.width} × ${out.height} px · ${Math.round(blob.size / 1024)} KB JPEG`;
-    },
-    'image/jpeg',
-    s.quality / 100,
-  );
+  return { W, H };
+}
+const jpeg = (canvas, quality) => new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', quality / 100));
+async function render() {
+  const s = settings();
+  const { W } = renderPhoto(s, seed, paper, scene, out);
+  blob = await jpeg(out, s.quality);
+  const img = $('#preview');
+  URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(blob);
+  img.style.width = `${Math.round(W)}px`; // low resolution shows as upscaled, like a zoomed-in bad photo
+  $('#stats').textContent = `${out.width} × ${out.height} px · ${Math.round(blob.size / 1024)} KB JPEG`;
 }
 let queued = false;
 const schedule = () => {
@@ -435,20 +436,23 @@ const CONDITION_STOPS = [
 function conditionLabel(c) {
   return c === 0 ? 'Scan' : c < 35 ? 'Great' : c < 65 ? 'Good' : c < 85 ? 'Poor' : 'Bad';
 }
-function applyCondition(c) {
+// Photo settings for condition c. Tilt blends in amount and keeps `tiltSign`, so it never swings through zero.
+function conditionSettings(c, tiltSign = 1) {
   const i = c <= 50 ? 0 : 1;
   const [c0, a] = CONDITION_STOPS[i];
   const [c1, b] = CONDITION_STOPS[i + 1];
   const t = (c - c0) / (c1 - c0);
   const lerp = (x, y) => x + (y - x) * t;
-  for (const k of Object.keys(a)) {
-    if (k === 'surface') continue;
-    if (k === 'tilt') {
-      // Blend the amount of tilt and keep its current direction, so it never swings through zero.
-      const sign = Number($('#tilt').value) < 0 ? -1 : 1;
-      $('#tilt').value = String(sign * lerp(Math.abs(a.tilt), Math.abs(b.tilt)));
-    } else $(`#${k}`).value = String(lerp(a[k], b[k]));
-  }
+  const s = { surface: c === 0 ? 'none' : 'random' };
+  for (const k of Object.keys(a)) if (k !== 'surface') s[k] = lerp(a[k], b[k]);
+  s.tilt = tiltSign * lerp(Math.abs(a.tilt), Math.abs(b.tilt));
+  s.res = Math.round(s.res / 5) * 5;
+  s.quality = Math.round(s.quality);
+  return s;
+}
+function applyCondition(c) {
+  const s = conditionSettings(c, Number($('#tilt').value) < 0 ? -1 : 1);
+  for (const [k, v] of Object.entries(s)) if (k !== 'surface') $(`#${k}`).value = String(v);
   // Leave a hand-picked surface alone; only switch between scan and photo.
   if (c === 0) $('#surface').value = 'none';
   else if ($('#surface').value === 'none') $('#surface').value = 'random';
@@ -497,5 +501,118 @@ $('#copy').onclick = async () => {
   $('#copy').textContent = 'Copied';
   setTimeout(() => ($('#copy').textContent = 'Copy'), 1200);
 };
+// --- Batch export: many receipts at a spread of conditions, zipped with their ground truth.
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+// Minimal uncompressed (stored) zip; JPEGs don't compress further anyway.
+function zip(files) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const { name, data } of files) {
+    const n = enc.encode(name);
+    const crc = crc32(data);
+    const head = (sig, extra) => {
+      const h = new DataView(new ArrayBuffer(extra));
+      h.setUint32(0, sig, true);
+      return h;
+    };
+    const local = head(0x04034b50, 30);
+    // version, flags (bit 11 = UTF-8 names), method 0 = stored
+    [20, 0x800, 0, time, date].forEach((v, i) => local.setUint16(4 + i * 2, v, true));
+    local.setUint32(14, crc, true);
+    local.setUint32(18, data.length, true);
+    local.setUint32(22, data.length, true);
+    local.setUint16(26, n.length, true);
+    const dir = head(0x02014b50, 46);
+    [20, 20, 0x800, 0, time, date].forEach((v, i) => dir.setUint16(4 + i * 2, v, true));
+    dir.setUint32(16, crc, true);
+    dir.setUint32(20, data.length, true);
+    dir.setUint32(24, data.length, true);
+    dir.setUint16(28, n.length, true);
+    dir.setUint32(42, offset, true);
+    parts.push(local, n, data);
+    central.push(dir, n);
+    offset += 30 + n.length + data.length;
+  }
+  const size = central.reduce((a, x) => a + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, size, true);
+  end.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+async function downloadBatch() {
+  const n = $('#batch-n').valueAsNumber;
+  let lo = $('#batch-min').valueAsNumber,
+    hi = $('#batch-max').valueAsNumber;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  const even = $('#batch-spread').value === 'even';
+  const langs = $('#batch-lang').value === 'mixed' ? Object.keys(ITEMS) : [$('#batch-lang').value];
+  const enc = new TextEncoder();
+  const [p, sc, o] = [0, 0, 0].map(() => document.createElement('canvas'));
+  const files = [];
+  const manifest = [];
+  const button = $('#batch-go');
+  button.disabled = true;
+  try {
+    for (let i = 0; i < n; i++) {
+      const c = Math.round(even ? (n === 1 ? lo : lo + ((hi - lo) * i) / (n - 1)) : lo + Math.random() * (hi - lo));
+      const lang = pick(langs);
+      const payment = pick(['cash', 'card']);
+      const res = receipt(randomMeta(lang), randomLines(lang, 1 + int(10)), payment);
+      const s = conditionSettings(c, pick([-1, 1]));
+      const sceneSeed = int(2 ** 31);
+      drawPaper(s.fade, p, res.text);
+      renderPhoto(s, sceneSeed, p, sc, o);
+      const jpg = new Uint8Array(await (await jpeg(o, s.quality)).arrayBuffer());
+      const id = `receipt-${String(i + 1).padStart(4, '0')}`;
+      files.push(
+        { name: `${id}.jpg`, data: jpg },
+        { name: `${id}.json`, data: enc.encode(JSON.stringify(res.truth, null, 2)) },
+      );
+      manifest.push({
+        image: `${id}.jpg`,
+        truth: `${id}.json`,
+        condition: c,
+        lang,
+        width: o.width,
+        height: o.height,
+        photo: { ...s, seed: sceneSeed },
+      });
+      $('#batch-status').textContent = `${i + 1} / ${n}`;
+      if (i % 4 === 3) await new Promise((ok) => setTimeout(ok)); // let the page repaint
+    }
+    files.push({ name: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) });
+    const a = document.createElement('a');
+    a.download = `receipts-${n}x-c${lo}-${hi}-${Date.now()}.zip`;
+    a.href = URL.createObjectURL(zip(files));
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    $('#batch-status').textContent = `Done: ${n} images`;
+  } finally {
+    button.disabled = false;
+  }
+}
+for (const id of ['batch-n', 'batch-min', 'batch-max']) {
+  const show = () => ($(`#${id}-v`).textContent = $(`#${id}`).value);
+  $(`#${id}`).oninput = show;
+  show();
+}
+$('#batch-go').onclick = downloadBatch;
 $('#condition-v').textContent = conditionLabel(0);
 newReceipt();

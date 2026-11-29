@@ -169,6 +169,16 @@
         font-size: 0.75rem;
         margin-bottom: 0.2rem;
       }
+      .status {
+        align-self: center;
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-variant-numeric: tabular-nums;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
       .legal {
         border-top: 1px solid var(--line);
         padding-top: 0.9rem;
@@ -333,6 +343,43 @@
 
       <section>
         <div class="buttons"><button id="download" class="primary">⬇ Download JPG</button></div>
+      </section>
+
+      <section>
+        <h2>Batch</h2>
+        <p class="lead">
+          Random receipts at a spread of conditions, zipped with a ground-truth JSON per image and a manifest.
+        </p>
+        <div class="row">
+          <label for="batch-n">Images</label
+          ><input id="batch-n" type="range" min="5" max="500" step="5" value="50" /><output id="batch-n-v"></output>
+        </div>
+        <div class="row">
+          <label for="batch-min">Condition from</label
+          ><input id="batch-min" type="range" min="0" max="100" value="40" /><output id="batch-min-v"></output>
+        </div>
+        <div class="row">
+          <label for="batch-max">Condition to</label
+          ><input id="batch-max" type="range" min="0" max="100" value="80" /><output id="batch-max-v"></output>
+        </div>
+        <div class="row">
+          <label for="batch-spread">Spread</label>
+          <select id="batch-spread">
+            <option value="random">Random</option>
+            <option value="even">Evenly stepped</option>
+          </select>
+        </div>
+        <div class="row">
+          <label for="batch-lang">Language</label>
+          <select id="batch-lang">
+            <option value="mixed">Mixed</option>
+            <option value="bg">Bulgarian</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <div class="buttons">
+          <button id="batch-go">⬇ Download batch (.zip)</button><span id="batch-status" class="status"></span>
+        </div>
       </section>
 
       <section>
