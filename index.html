@@ -93,6 +93,21 @@
       .row select {
         grid-column: span 2;
       }
+      .row input[type='number'] {
+        grid-column: span 2;
+        font: inherit;
+        padding: 0.3rem 0.4rem;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--bg);
+        color: var(--text);
+      }
+      h3 {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin: 0.9rem 0 0.4rem;
+      }
       input[type='range'] {
         width: 100%;
         accent-color: var(--accent);
@@ -310,11 +325,6 @@
             id="items-v"
           ></output>
         </div>
-        <div class="row">
-          <label for="fade">Ink fade</label><input id="fade" type="range" min="0" max="100" value="0" /><output
-            id="fade-v"
-          ></output>
-        </div>
         <div class="buttons"><button id="again">🎲 New receipt</button></div>
       </section>
 
@@ -336,6 +346,7 @@
           <label for="condition">Condition</label
           ><input id="condition" type="range" min="0" max="100" value="0" /><output id="condition-v"></output>
         </div>
+        <h3>Framing</h3>
         <div class="row">
           <label for="surface">Surface</label>
           <select id="surface">
@@ -353,6 +364,17 @@
           ><input id="skew" type="range" min="-0.25" max="0.25" step="0.01" value="0" /><output id="skew-v"></output>
         </div>
         <div class="row">
+          <label for="crop">Cut off</label><input id="crop" type="range" min="0" max="100" value="0" /><output
+            id="crop-v"
+          ></output>
+        </div>
+        <h3>Paper</h3>
+        <div class="row">
+          <label for="fade">Ink fade</label><input id="fade" type="range" min="0" max="100" value="0" /><output
+            id="fade-v"
+          ></output>
+        </div>
+        <div class="row">
           <label for="crease">Creases</label><input id="crease" type="range" min="0" max="100" value="0" /><output
             id="crease-v"
           ></output>
@@ -362,9 +384,10 @@
             id="curl-v"
           ></output>
         </div>
+        <h3>Lighting</h3>
         <div class="row">
-          <label for="crop">Cut off</label><input id="crop" type="range" min="0" max="100" value="0" /><output
-            id="crop-v"
+          <label for="light">Lighting</label><input id="light" type="range" min="0" max="100" value="0" /><output
+            id="light-v"
           ></output>
         </div>
         <div class="row">
@@ -377,11 +400,7 @@
             id="shadow-v"
           ></output>
         </div>
-        <div class="row">
-          <label for="light">Lighting</label><input id="light" type="range" min="0" max="100" value="0" /><output
-            id="light-v"
-          ></output>
-        </div>
+        <h3>Camera</h3>
         <div class="row">
           <label for="blur">Blur</label><input id="blur" type="range" min="0" max="2.3" step="0.05" value="0" /><output
             id="blur-v"
@@ -418,11 +437,11 @@
       <section>
         <h2>Batch</h2>
         <p class="lead">
-          Random receipts at a spread of conditions, zipped with a ground-truth JSON per image and a manifest.
+          Random receipts at a spread of conditions, zipped with ground-truth and text-box JSON per image and a
+          manifest.
         </p>
         <div class="row">
-          <label for="batch-n">Images</label
-          ><input id="batch-n" type="range" min="5" max="500" step="5" value="50" /><output id="batch-n-v"></output>
+          <label for="batch-n">Images</label><input id="batch-n" type="number" min="1" max="500" value="50" />
         </div>
         <div class="row">
           <label for="batch-min">Condition from</label

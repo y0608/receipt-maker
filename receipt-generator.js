@@ -846,7 +846,9 @@ function zip(files) {
   return new Blob([...parts, ...central, end], { type: 'application/zip' });
 }
 async function downloadBatch() {
-  const n = $('#batch-n').valueAsNumber;
+  const field = $('#batch-n');
+  const n = Math.min(500, Math.max(1, Math.round(field.valueAsNumber) || 1));
+  field.value = String(n);
   let lo = $('#batch-min').valueAsNumber,
     hi = $('#batch-max').valueAsNumber;
   if (lo > hi) [lo, hi] = [hi, lo];
@@ -899,7 +901,7 @@ async function downloadBatch() {
     button.disabled = false;
   }
 }
-for (const id of ['batch-n', 'batch-min', 'batch-max']) {
+for (const id of ['batch-min', 'batch-max']) {
   const show = () => ($(`#${id}-v`).textContent = $(`#${id}`).value);
   $(`#${id}`).oninput = show;
   show();
