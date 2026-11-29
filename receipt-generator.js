@@ -390,6 +390,7 @@ function renderPhoto(s, seed, paper, scene, out) {
     crease(cx, PAPER_W, paper.height / PAPER_S, s.crease / 100, seed);
     paper = c;
   }
+  const flatH = paper.height / PAPER_S;
   const curl = curlModel(paper.height / PAPER_S, surface ? s.curl / 100 : 0, stream(0x9e3779b9)() < 0.5);
   if (curl.L) paper = curlPaper(paper, PAPER_W, paper.height / PAPER_S, curl);
   const pw = PAPER_W,
@@ -409,6 +410,7 @@ function renderPhoto(s, seed, paper, scene, out) {
   scene.height = out.height = Math.round(H * scale);
   const ctx = scene.getContext('2d');
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  let toOut = ctx.getTransform(); // paper (after curl) → output pixels
   if (surface) {
     ctx.fillStyle = surface.color;
     ctx.fillRect(0, 0, W, H);
@@ -430,6 +432,7 @@ function renderPhoto(s, seed, paper, scene, out) {
     ctx.rotate((s.tilt * Math.PI) / 180);
     ctx.transform(1, 0, s.skew, 1, 0, 0);
     ctx.translate(-pw / 2, -ph / 2);
+    toOut = ctx.getTransform();
     ctx.shadowColor = '#0007';
     ctx.shadowBlur = (10 + r() * 15) * scale;
     ctx.shadowOffsetX = (r() - 0.5) * 12 * scale;
@@ -514,18 +517,101 @@ function renderPhoto(s, seed, paper, scene, out) {
     o.globalCompositeOperation = 'source-over';
   }
   o.globalAlpha = 1;
-  return { W, H };
+  // Where a point on the flat printed paper ends up in the output image, in pixels.
+  const map = (x, y) => {
+    const c = curl.at(Math.min(Math.max(y, 0), flatH));
+    const q = toOut.transformPoint(new DOMPoint(pw / 2 + (x - pw / 2) * c.p, c.y));
+    return [q.x, q.y];
+  };
+  return { W, H, map };
+}
+// --- Text boxes: where each printed line and word sits on the flat paper (paper units, see drawPaper).
+const measure = document.createElement('canvas').getContext('2d');
+function paperBoxes(lines) {
+  measure.font = FONT;
+  measure.textBaseline = 'top';
+  const maxW = PAPER_W - MARGIN;
+  const boxes = [];
+  lines.forEach((t, i) => {
+    if (!t.trim()) return;
+    // fillText squeezes lines wider than maxW, so scale x the same way.
+    const f = Math.min(1, maxW / measure.measureText(t).width);
+    const x = (n) => MARGIN / 2 + f * measure.measureText(t.slice(0, n)).width;
+    const y = MARGIN + i * LINE_H;
+    const box = (from, to) => {
+      const m = measure.measureText(t.slice(from, to));
+      return {
+        text: t.slice(from, to),
+        x0: x(from),
+        x1: x(to),
+        y0: y - m.actualBoundingBoxAscent,
+        y1: y + m.actualBoundingBoxDescent,
+      };
+    };
+    const words = [...t.matchAll(/\S+/g)].map((w) => box(w.index, w.index + w[0].length));
+    const first = words[0],
+      last = words.at(-1);
+    boxes.push({
+      ...box(t.search(/\S/), t.trimEnd().length),
+      y0: Math.min(...words.map((w) => w.y0)),
+      y1: Math.max(...words.map((w) => w.y1)),
+      x0: first.x0,
+      x1: last.x1,
+      words,
+    });
+  });
+  return boxes;
+}
+// Paper boxes → polygons and bounding boxes in output pixels, with how much of each is inside the frame.
+function photoBoxes(lines, map, width, height) {
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const place = ({ text, x0, y0, x1, y1 }) => {
+    const polygon = [map(x0, y0), map(x1, y0), map(x1, y1), map(x0, y1)].map(([x, y]) => [r1(x), r1(y)]);
+    const xs = polygon.map((q) => q[0]),
+      ys = polygon.map((q) => q[1]);
+    const inside = polygon.filter(([x, y]) => x >= 0 && y >= 0 && x <= width && y <= height).length;
+    const [minX, minY] = [Math.min(...xs), Math.min(...ys)];
+    return {
+      text,
+      bbox: [minX, minY, r1(Math.max(...xs) - minX), r1(Math.max(...ys) - minY)],
+      polygon,
+      visible: inside === 4 ? 'full' : inside === 0 ? 'none' : 'partial',
+    };
+  };
+  return {
+    image: { width, height },
+    coordinates: 'pixels, origin top-left; polygon corners clockwise from top-left of the text',
+    lines: paperBoxes(lines).map((l) => ({ ...place(l), words: l.words.map(place) })),
+  };
 }
 const jpeg = (canvas, quality) => new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', quality / 100));
+let boxes = null;
 async function render() {
   const s = settings();
-  const { W } = renderPhoto(s, seed, paper, scene, out);
+  const { W, map } = renderPhoto(s, seed, paper, scene, out);
+  const mine = (boxes = photoBoxes(text, map, out.width, out.height));
   blob = await jpeg(out, s.quality);
   const img = $('#preview');
   URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(blob);
   img.style.width = `${Math.round(W)}px`; // low resolution shows as upscaled, like a zoomed-in bad photo
   $('#stats').textContent = `${out.width} × ${out.height} px · ${Math.round(blob.size / 1024)} KB JPEG`;
+  // Redraw the boxes once this image is on screen, unless a newer render has replaced it.
+  await img.decode().catch(() => {});
+  if (mine === boxes) drawOverlay();
+}
+// Outline the text boxes over the preview, to check them by eye.
+function drawOverlay() {
+  const svg = $('#overlay');
+  svg.setAttribute('viewBox', `0 0 ${boxes.image.width} ${boxes.image.height}`);
+  if (!$('#show-boxes').checked) return svg.replaceChildren();
+  const poly = (b, cls) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    el.setAttribute('points', b.polygon.join(' '));
+    el.setAttribute('class', `${cls} ${b.visible}`);
+    return el;
+  };
+  svg.replaceChildren(...boxes.lines.flatMap((l) => [poly(l, 'line'), ...l.words.map((w) => poly(w, 'word'))]));
 }
 let queued = false;
 const schedule = () => {
@@ -691,6 +777,14 @@ $('#download').onclick = () => {
   a.click();
   URL.revokeObjectURL(a.href);
 };
+$('#download-boxes').onclick = () => {
+  const a = document.createElement('a');
+  a.download = `receipt-${$('#lang').value}-${Date.now()}.boxes.json`;
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(boxes, null, 2)], { type: 'application/json' }));
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('#show-boxes').onchange = drawOverlay;
 $('#copy').onclick = async () => {
   await navigator.clipboard.writeText($('#truth').textContent);
   $('#copy').textContent = 'Copied';
@@ -773,16 +867,18 @@ async function downloadBatch() {
       const s = conditionSettings(c, pick([-1, 1]));
       const sceneSeed = int(2 ** 31);
       drawPaper(s.fade, p, res.text);
-      renderPhoto(s, sceneSeed, p, sc, o);
+      const { map } = renderPhoto(s, sceneSeed, p, sc, o);
       const jpg = new Uint8Array(await (await jpeg(o, s.quality)).arrayBuffer());
       const id = `receipt-${String(i + 1).padStart(4, '0')}`;
       files.push(
         { name: `${id}.jpg`, data: jpg },
         { name: `${id}.json`, data: enc.encode(JSON.stringify(res.truth, null, 2)) },
+        { name: `${id}.boxes.json`, data: enc.encode(JSON.stringify(photoBoxes(res.text, map, o.width, o.height))) },
       );
       manifest.push({
         image: `${id}.jpg`,
         truth: `${id}.json`,
+        boxes: `${id}.boxes.json`,
         condition: c,
         lang,
         width: o.width,
