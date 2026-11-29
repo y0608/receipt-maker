@@ -426,13 +426,44 @@ function addItem() {
   rebuild();
   $('#item-list').lastElementChild.querySelector('input').focus();
 }
-function applyPreset(name) {
-  for (const [k, v] of Object.entries(PHOTO_PRESETS[name])) $(`#${k}`).value = String(v);
-  seed = int(2 ** 31);
+// Condition slider: 0 = clean scan, 50 = good photo, 100 = bad photo, blended linearly in between.
+const CONDITION_STOPS = [
+  [0, PHOTO_PRESETS.scan],
+  [50, PHOTO_PRESETS.good],
+  [100, PHOTO_PRESETS.bad],
+];
+function conditionLabel(c) {
+  return c === 0 ? 'Scan' : c < 35 ? 'Great' : c < 65 ? 'Good' : c < 85 ? 'Poor' : 'Bad';
+}
+function applyCondition(c) {
+  const i = c <= 50 ? 0 : 1;
+  const [c0, a] = CONDITION_STOPS[i];
+  const [c1, b] = CONDITION_STOPS[i + 1];
+  const t = (c - c0) / (c1 - c0);
+  const lerp = (x, y) => x + (y - x) * t;
+  for (const k of Object.keys(a)) {
+    if (k === 'surface') continue;
+    if (k === 'tilt') {
+      // Blend the amount of tilt and keep its current direction, so it never swings through zero.
+      const sign = Number($('#tilt').value) < 0 ? -1 : 1;
+      $('#tilt').value = String(sign * lerp(Math.abs(a.tilt), Math.abs(b.tilt)));
+    } else $(`#${k}`).value = String(lerp(a[k], b[k]));
+  }
+  // Leave a hand-picked surface alone; only switch between scan and photo.
+  if (c === 0) $('#surface').value = 'none';
+  else if ($('#surface').value === 'none') $('#surface').value = 'random';
+  $('#condition-v').textContent = conditionLabel(c);
   showValues();
   drawPaper(settings().fade);
   schedule();
 }
+function applyPreset(name) {
+  seed = int(2 ** 31);
+  const c = { scan: 0, good: 50, bad: 100 }[name];
+  $('#condition').value = String(c);
+  applyCondition(c);
+}
+$('#condition').oninput = () => applyCondition(Number($('#condition').value));
 $('#surface').append(...SURFACES.map((x, i) => new Option(x.name, String(i))));
 for (const id of ['lang', 'items']) $(`#${id}`).oninput = newReceipt;
 $('#pay').oninput = rebuild;
@@ -466,4 +497,5 @@ $('#copy').onclick = async () => {
   $('#copy').textContent = 'Copied';
   setTimeout(() => ($('#copy').textContent = 'Copy'), 1200);
 };
+$('#condition-v').textContent = conditionLabel(0);
 newReceipt();

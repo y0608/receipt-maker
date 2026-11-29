@@ -7,7 +7,7 @@ Live: https://yivanov.com/receipt-generator/
 - Receipt: language, payment, number of items, ink fade
 - Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
 - Photo: surface, tilt, skew, lighting, blur, camera shake, noise, resolution, JPEG quality
-- Presets: clean scan, good photo, bad photo
+- Presets: clean scan, good photo, bad photo, plus a Condition slider that blends between them
 
 All shops, addresses and tax numbers are made up.
 
