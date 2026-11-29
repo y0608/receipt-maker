@@ -3,11 +3,67 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Fictional receipt generator</title>
+    <title>Receipt OCR test image generator: synthetic receipt photos with ground truth</title>
     <meta
       name="description"
-      content="Generate fictional thermal receipts and fake phone photos of them for testing OCR and receipt scanners."
+      content="Free in-browser generator of synthetic receipt images for testing OCR and receipt scanners. Realistic phone-photo degradation, ground-truth JSON, word bounding boxes and batch zip export."
     />
+    <link rel="canonical" href="https://yivanov.com/receipt-generator/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#2f6fdf" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 2h18v28l-3-2-3 2-3-2-3 2-3-2-3 2z' fill='%23fbfaf5' stroke='%232f6fdf' stroke-width='2'/%3E%3Cpath d='M11 9h10M11 14h10M11 19h6' stroke='%232f6fdf' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://yivanov.com/receipt-generator/" />
+    <meta property="og:title" content="Receipt OCR test image generator" />
+    <meta
+      property="og:description"
+      content="Synthetic receipt photos for testing OCR and receipt scanners: blur, glare, folds, curl, tilt and more, with ground-truth JSON and word bounding boxes."
+    />
+    <meta property="og:image" content="https://yivanov.com/receipt-generator/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The generator with a synthetic receipt photo and its detected text boxes outlined"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Receipt OCR test image generator" />
+    <meta
+      name="twitter:description"
+      content="Synthetic receipt photos with ground-truth JSON and word bounding boxes, for testing OCR and receipt scanners."
+    />
+    <meta name="twitter:image" content="https://yivanov.com/receipt-generator/og.jpg" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Receipt OCR test image generator",
+        "alternateName": "Fictional receipt generator",
+        "url": "https://yivanov.com/receipt-generator/",
+        "image": "https://yivanov.com/receipt-generator/og.jpg",
+        "description": "Generates synthetic thermal receipt images and realistic phone photos of them, with ground-truth JSON and word-level bounding boxes, for testing and benchmarking OCR and receipt scanning software.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any (runs in the browser)",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "inLanguage": "en",
+        "keywords": "receipt OCR, OCR test data, synthetic receipts, receipt dataset, document AI, bounding boxes, ground truth, receipt scanner testing",
+        "featureList": [
+          "Bulgarian and English thermal receipts with editable items",
+          "Phone photo simulation: blur, camera shake, noise, lighting, glare, shadow, tilt, skew, folds, crumple, curl and cropping",
+          "One condition slider from clean scan to bad photo",
+          "Ground-truth JSON for every receipt",
+          "Line and word bounding boxes in image pixels",
+          "Batch export of hundreds of labelled images as a zip"
+        ],
+        "sameAs": "https://github.com/y0608/receipt-generator"
+      }
+    </script>
     <style>
       :root {
         color-scheme: light dark;
@@ -283,6 +339,37 @@
         font-size: 0.8rem;
         font-variant-numeric: tabular-nums;
       }
+      .about {
+        max-width: 46rem;
+        margin-top: 2.5rem;
+        padding: 1.25rem 1.5rem;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        line-height: 1.55;
+      }
+      .about h2 {
+        font-size: 1.05rem;
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--text);
+        margin: 0 0 0.5rem;
+      }
+      .about h3 {
+        color: var(--text);
+        font-size: 0.9rem;
+        margin: 1.1rem 0 0.3rem;
+      }
+      .about ul {
+        padding-left: 1.2rem;
+        margin: 0;
+      }
+      .about li {
+        margin-bottom: 0.35rem;
+      }
+      .about a {
+        color: var(--accent);
+      }
       @media (max-width: 800px) {
         body {
           grid-template-columns: 1fr;
@@ -300,8 +387,8 @@
     <aside>
       <h1>Fictional receipt generator</h1>
       <p class="lead">
-        Made-up shops only. Generates thermal receipts and fakes a phone photo of them, with the ground truth to compare
-        against your OCR.
+        Made-up shops only. Generates thermal receipts and simulates a phone photo of them, with the ground truth to
+        compare against your OCR.
       </p>
 
       <section>
@@ -506,10 +593,44 @@
     </aside>
     <main>
       <div class="frame">
-        <img id="preview" alt="Generated receipt" />
+        <img id="preview" alt="Synthetic receipt photo generated for OCR testing" />
         <svg id="overlay" preserveAspectRatio="none" aria-hidden="true"></svg>
       </div>
       <div id="stats"></div>
+      <article class="about">
+        <h2>Test data for receipt OCR</h2>
+        <p>
+          This tool makes synthetic receipt images to test and benchmark OCR engines, receipt scanners, document AI and
+          expense-parsing code. Every image comes with the exact answer it should produce, so you can measure accuracy
+          instead of eyeballing it.
+        </p>
+        <h3>What you get</h3>
+        <ul>
+          <li>
+            <strong>Realistic photo conditions:</strong> blur, camera shake, sensor noise, uneven lighting, glare, hand
+            shadows, tilt, skew, folds, crumpled paper, curl, a cut-off corner, faded thermal ink, low resolution and
+            JPEG artefacts. One <em>Condition</em> slider moves from a clean scan to a bad photo.
+          </li>
+          <li>
+            <strong>Ground truth:</strong> store name, tax number, date, total, VAT, payment method and every line item
+            as JSON.
+          </li>
+          <li>
+            <strong>Bounding boxes:</strong> each printed line and word as a polygon in image pixels, flagged when it is
+            partly or fully outside the frame. Useful for text detection and layout models.
+          </li>
+          <li>
+            <strong>Batch export:</strong> hundreds of labelled images across a range of conditions in one zip, with a
+            manifest of the settings behind each image.
+          </li>
+          <li><strong>Bulgarian (Cyrillic) and English</strong> receipts, with items you can edit.</li>
+        </ul>
+        <h3>Private and free</h3>
+        <p>
+          Everything runs in your browser; nothing is uploaded. It is open source under the Apache 2.0 licence:
+          <a href="https://github.com/y0608/receipt-generator">source on GitHub</a>.
+        </p>
+      </article>
     </main>
     <script type="module" src="./receipt-generator.js"></script>
   </body>

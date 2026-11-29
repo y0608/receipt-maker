@@ -1,12 +1,14 @@
-# Fictional receipt generator
+# Receipt OCR test image generator
 
-Generates fictional thermal receipts (Bulgarian or English) and fakes a phone photo of them, with the ground truth JSON to compare against your OCR or receipt scanner.
+Synthetic receipt images for testing and benchmarking OCR engines, receipt scanners and document AI. It draws fictional thermal receipts (Bulgarian or English), simulates a phone photo of them, and gives you the ground-truth JSON and word-level bounding boxes to score your results against. Runs entirely in the browser.
 
-Live: https://yivanov.com/receipt-generator/
+**Try it: https://yivanov.com/receipt-generator/**
 
-- Receipt: language, payment, number of items, ink fade
+![The generator with a synthetic receipt photo and its text boxes outlined](og.jpg)
+
+- Receipt: language, payment, number of items
 - Items: edit name, quantity and unit price of each line, add or remove lines (ground truth follows)
-- Photo: surface, tilt, skew, folds, crumple, curl, cut-off corner, glare, hand/phone shadow, lighting, blur, camera shake, noise, resolution, JPEG quality
+- Photo: surface, tilt, skew, ink fade, folds, crumple, curl, cut-off corner, glare, hand/phone shadow, lighting, blur, camera shake, noise, resolution, JPEG quality
 - Presets: clean scan, good photo, bad photo, plus a Condition slider that blends between them
 - Batch: download N random receipts at random or evenly stepped conditions as a zip, with a ground-truth JSON and a text-boxes JSON per image and a `manifest.json` of the photo settings used
 - Text boxes: every printed line and word as a polygon and bounding box in output-image pixels, after curl, tilt, skew, crop and resolution, marked `full`, `partial` or `none` by how much is inside the frame. Toggle an overlay on the preview to check them
